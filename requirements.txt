@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+streamlit
+torch
+transformers
+faiss-cpu
+numpy
+pandas
+Pillow
+requests
