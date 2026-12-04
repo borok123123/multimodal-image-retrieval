@@ -1,46 +1,64 @@
-from fastapi import FastAPI, Query
-import pandas as pd
-import numpy as np
-import faiss
-import torch
-from transformers import CLIPModel, CLIPProcessor
+"""FastAPI service for the CLIP retrieval engine.
 
-app = FastAPI(title="CLIP Semantic Vector Search API")
+Run:  uvicorn main:app --port 8000
+Docs: http://localhost:8000/docs
+"""
 
-# Load pipeline models and datasets instantly into cache on boot
-device = "cpu"
-model = CLIPModel.from_pretrained("openai/clip-vit-base-patch32").to(device)
-processor = CLIPProcessor.from_pretrained("openai/clip-vit-base-patch32")
-image_index = faiss.read_index("data/clip_embed.image_index.faiss")
-metadata = pd.read_csv("data/flickr8k_metadata.csv")
-unique_images = metadata['image'].unique()
+from contextlib import asynccontextmanager
+from dataclasses import asdict
+
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
+
+from retrieval import MAX_K, RetrievalEngine, image_from_bytes
+
+engine: RetrievalEngine | None = None
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    global engine
+    engine = RetrievalEngine()
+    yield
+
+
+app = FastAPI(title="CLIP Cross-Modal Retrieval API", lifespan=lifespan)
+
+
+@app.get("/health")
+def health():
+    return {
+        "status": "ok",
+        "images_indexed": engine.image_index.ntotal,
+        "captions_indexed": engine.text_index.ntotal if engine.text_index is not None else 0,
+    }
+
 
 @app.get("/search")
-def search_images(q: str = Query(..., description="Text query string"), k: int = 4):
+def search_images(
+    q: str = Query(..., min_length=1, description="Text query"),
+    k: int = Query(4, ge=1, le=MAX_K, description="Number of images to return"),
+):
+    """Text -> image search."""
     try:
-        # Vectorize natural language query
-        inputs = processor(text=[q], return_tensors="pt", padding=True).to(device)
-        with torch.no_grad():
-            outputs = model.get_text_features(**inputs)
-            txt_embed = outputs.cpu().numpy()
-            
-        # Standard unit normalization for structural cosine similarity matching
-        norm = np.linalg.norm(txt_embed, axis=1, keepdims=True)
-        if norm > 0:
-            txt_embed = txt_embed / norm
-            
-        # Search the FAISS database index
-        distances, indices = image_index.search(txt_embed.astype('float32'), k)
-        
-        # Build systematic JSON matches output array
-        matches = []
-        for rank in range(k):
-            idx = indices[0][rank]
-            matches.append({
-                "rank": rank + 1,
-                "filename": unique_images[idx],
-                "score": float(distances[0][rank])
-            })
-        return {"status": "success", "query": q, "results": matches}
-    except Exception as e:
-        return {"status": "error", "message": str(e)}
+        hits = engine.search_images(q, k)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return {"query": q, "results": [asdict(h) for h in hits]}
+
+
+@app.post("/search/image")
+async def search_captions(
+    file: UploadFile = File(..., description="Image file"),
+    k: int = Query(5, ge=1, le=MAX_K, description="Number of captions to return"),
+):
+    """Image -> caption search."""
+    try:
+        image = image_from_bytes(await file.read())
+    except Exception:
+        raise HTTPException(status_code=400, detail="Uploaded file is not a readable image.")
+    try:
+        hits = await run_in_threadpool(engine.search_captions, image, k)
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    return {"filename": file.filename, "results": [asdict(h) for h in hits]}

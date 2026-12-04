@@ -3,3 +3,9 @@ __pycache__/
 .ipynb_checkpoints/
 .streamlit/
 .env
+
+# Flickr8k pictures (~1 GB) are not committed; see README
+data/images/
+
+# personal notes, not part of the project
+clip-prep/
