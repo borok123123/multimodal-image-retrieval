@@ -36,6 +36,7 @@ Zero-shot: CLIP is used as-is, with no fine-tuning on Flickr8k.
 pip install -r requirements.txt
 
 streamlit run app.py            # UI at http://localhost:8501
+python gradio_app.py            # or the Gradio UI at http://localhost:7860 (pip install gradio)
 uvicorn main:app --port 8000    # API docs at http://localhost:8000/docs
 ```
 
@@ -65,15 +66,23 @@ curl "http://localhost:8000/search?q=children%20playing%20in%20snow&k=3"
 curl -F "file=@dog.jpg" "http://localhost:8000/search/image?k=5"
 ```
 
+## Live demo
+
+**[huggingface.co/spaces/kamalboro123/clip-image-retrieval](https://huggingface.co/spaces/kamalboro123/clip-image-retrieval)**
+(free CPU Space; the first load after it has been asleep takes a minute or two)
+
 ## Deploy
 
-`deploy/huggingface/` holds a Docker-based Hugging Face Space that clones this repo, installs
-CPU PyTorch, bakes in the CLIP weights and runs the Streamlit app.
+`deploy/huggingface/` holds the Space files. `app.py` there downloads this repo (code plus the
+Git LFS indexes) on startup and launches the Gradio front end (`gradio_app.py`), so GitHub stays the single
+source of truth: push here, then restart the Space. A `Dockerfile` that runs the Streamlit app is also
+included, for Docker hosts (Docker Spaces need billing on Hugging Face).
 
 ## Project structure
 
 ```
 app.py              Streamlit UI (two tabs)
+gradio_app.py       Gradio UI (same features, used by the Hugging Face Space)
 main.py             FastAPI service
 retrieval.py        Shared engine: model loading, embedding, FAISS search, image lookup
 data/               FAISS indexes (Git LFS) + Flickr8k captions CSV

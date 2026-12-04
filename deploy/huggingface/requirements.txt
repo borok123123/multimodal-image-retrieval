@@ -1,0 +1,7 @@
+torch
+transformers>=4.40
+faiss-cpu>=1.8
+numpy
+pandas
+Pillow
+huggingface_hub
