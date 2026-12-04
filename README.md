@@ -69,7 +69,7 @@ curl -F "file=@dog.jpg" "http://localhost:8000/search/image?k=5"
 ## Live demo
 
 **[huggingface.co/spaces/kamalboro123/clip-image-retrieval](https://huggingface.co/spaces/kamalboro123/clip-image-retrieval)**
-(free CPU Space; the first load after it has been asleep takes a minute or two)
+(free ZeroGPU Space; the first load after it has been asleep takes a minute or two)
 
 ## Deploy
 
